@@ -1,5 +1,5 @@
 
-# Identifying Sexual Violence Survivor Narratives in Reddit Posts Using NLP
+# Identifying Male Sexual Violence Survivor Narratives in Reddit Posts Using NLP
 
 CMPS 6730 — Natural Language Processing  
 Kashif Basaria, MPH | Tulane University
