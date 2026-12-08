@@ -43,6 +43,8 @@ An exploratory n-gram attribution analysis was also conducted to identify lingui
 
 ## Interactive Model Demonstration
 
+![Interactive Survivor Narrative Classifier](report/classifier_demo.png)
+
 An interactive Gradio application demonstrates the application of the fine-tuned RoBERTa classifier to previously unseen text.
 
 The interface allows users to:
