@@ -13,14 +13,29 @@
 %% and that of ACL 08 by Joakim Nivre and Noah Smith
 
 \documentclass[11pt,a4paper]{article}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,calc}
 \usepackage[hyperref]{acl2020}
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage{times}
 \usepackage{latexsym}
+\usepackage{amsmath}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{rotating}
+
+\captionsetup[table]{labelfont=bf, textfont=bf}
+
 \renewcommand{\UrlFont}{\ttfamily\small}
 
 \usepackage{microtype}
+\usepackage{hyperref}
+\usepackage[nameinlink,capitalise]{cleveref}
+
+\crefname{figure}{Figure}{Figures}
+\Crefname{figure}{Figure}{Figures}
 
 \aclfinalcopy % Uncomment this line for the final submission
 
@@ -41,7 +56,9 @@
 \maketitle
 \begin{abstract}
 
-Sexual violence against men remains an understudied public health concern, with stigma and societal expectations surrounding masculinity potentially discouraging disclosure and help-seeking. Online communities such as Reddit provide spaces for survivors to share their experiences, but the volume and unstructured nature of these discussions present challenges for systematic analysis. This project applies natural language processing (NLP) to identify first-person sexual violence survivor narratives in posts from r/MenGetRapedToo. Following data preprocessing, a corpus of 2,960 English-language posts was retained, of which 580 were manually annotated for binary classification. A baseline classifier combining term frequency-inverse document frequency (TF-IDF) features with logistic regression was evaluated using five-fold stratified cross-validation. Preliminary results demonstrated a mean ROC-AUC of 0.929, accuracy of 0.796, precision of 0.788, recall of 0.997, and F1-score of 0.880. Although these findings suggest promising discriminative performance, the near-perfect recall and comparatively lower precision warrant further investigation of minority-class performance. Subsequent work will focus on baseline model optimization, fine-tuning BERT and RoBERTa, and comparing classification performance on held-out test data. This project aims to establish an effective computational approach for identifying survivor narratives to support future research on male sexual victimization and help-seeking.
+
+Online forums provide valuable accounts of sexual violence, but distinguishing first-person survivor narratives from other content presents challenges for large-scale research. This study developed and evaluated a natural language processing (NLP) classifier to identify survivor narratives in Reddit submissions. Of 4,463 posts collected from r/MenGetRapedToo, 2,960 unique English-language posts remained following corpus screening. An initial random sample of 500 posts was manually annotated, with supplemental sampling yielding 580 labeled observations (437 narratives and 143 non-narratives). The dataset was partitioned into training ($n=406$) and independent test ($n=174$) sets. TF-IDF logistic regression, BERT, and RoBERTa were evaluated using five-fold cross-validation and hyperparameter optimization. Model selection prioritized sensitivity $\geq 0.95$ while maximizing specificity. RoBERTa, with a classification threshold of 0.32, demonstrated the strongest performance under this criterion. On the independent test set, the classifier achieved 92.5\% accuracy, 94.7\% precision, 95.4\% sensitivity, 83.7\% specificity, an F1-score of 0.951, and ROC-AUC of 0.962. Six survivor narratives were incorrectly excluded, while seven non-narratives were retained. These findings support RoBERTa as a promising tool for screening large-scale survivor narratives, although human review remains important for ensuring corpus validity.
+
 
 \end{abstract}
 
@@ -52,7 +69,7 @@ Sexual violence against men is a significant yet understudied public health conc
 
 Online communities provide alternative spaces where individuals can anonymously share experiences, seek advice, and exchange social support. Reddit, in particular, offers a valuable source of naturally occurring textual data through which researchers can examine discussions of sensitive or stigmatized experiences. However, the large volume and unstructured nature of user-generated content present challenges for systematic analysis. Natural language processing (NLP) and machine learning offer computational methods for identifying, categorizing, and analyzing relevant information within these discussions.
 
-This project applies supervised machine learning to classify posts from r/MenGetRapedToo, a Reddit community dedicated to discussions of male sexual victimization. Using a corpus of approximately 2,960 English-language posts, the primary objective is to develop and evaluate binary text classification models that distinguish first-person survivor narratives from other community discussions. By comparing the performance of different classification algorithms, this project seeks to identify an effective approach for automatically detecting survivor narratives within online discussions. The resulting classifier may facilitate future research examining disclosure, help-seeking, and experiences of sexual violence among male survivors.
+This project applies supervised machine learning to classify posts from r/MenGetRapedToo, a Reddit community dedicated to discussions of male sexual victimization. Using a corpus of approximately 2,960 English-language posts, the primary objective is to develop and evaluate binary text classification models that distinguish first-person survivor narratives from other community discussions. By comparing the performance of different classification algorithms, this project seeks to identify an effective approach for automatically detecting survivor narratives within online discussions. The resulting classifier may facilitate future research examining disclosure, help-seeking, and experiences of sexual violence among male survivors. The project asked: (1) how accurately can conventional and transformer-based classifiers distinguish survivor narratives from non-narratives; (2) how does class imbalance affect the balance between sensitivity and specificity; (3) which model and probability threshold best preserve potentially relevant narratives while limiting irrelevant material; and (4) how well does the selected approach perform on observations withheld from all model-development decisions? The longer-term motivation is to construct an analyzable survivor-narrative corpus for subsequent dissertation research, without treating this preliminary screening model as the dissertation's substantive theoretical analysis.
 
 \section{Related Work}
 
@@ -62,57 +79,463 @@ Advances in transformer-based language models have expanded the capabilities of 
 
 \section{Methods}
 
-\subsection{Data Collection and Preprocessing}
+\subsection{Data Source, Screening, and Corpus Construction}
 
-Data were obtained from r/MenGetRapedToo, a Reddit community focused on male sexual victimization. The original dataset contained 4,463 submissions and 135 variables. Data cleaning was conducted using Python and pandas. An audit of post availability identified 400 blank bodies, 542 \texttt{[deleted]} posts, and 533 \texttt{[removed]} posts. Following the removal of submissions without usable body text, 2,988 posts remained. Subsequent preprocessing and language filtering produced a final corpus of 2,960 English-language posts.
+Our process began with 4,463 Reddit submission records from r/MenGetRapedToo, stored in a raw JSON Lines file with 135 metadata fields. Each record included an identifier, title, body text (\texttt{selftext}), post-type indicator (\texttt{is\_self}), and creation timestamp (\hyperref[fig:corpus_flow]{Figure~\ref*{fig:corpus_flow}}). The initial text-availability screen excluded submissions with an empty or whitespace-only body and bodies consisting of Reddit's \texttt{{[}deleted{]}} or \texttt{{[}removed{]}} placeholders. This left 2,987 posts with usable body text. Importantly, the procedure did not mechanically exclude all link or media submissions: 41 non-self submissions contained usable text and were retained at this stage. This choice preserved potentially informative writing even where Reddit's post-type metadata classified the submission as multimedia or a link.
 
-\subsection{Data Annotation}
+All 4,463 raw records had unique Reddit IDs, but this did not guarantee unique textual content. Among the 2,987 posts with usable text, 11 submissions repeated the body text of an earlier observation; five also repeated the title. The research workflow inspected the duplicate groups and retained the earliest submission according to \texttt{created\_utc}, reducing the sample to 2,976. A second pass normalized body text for duplicate detection only, using lowercase conversion and whitespace standardization. Four additional duplicate occurrences were removed, leaving 2,972 posts. The original prose was preserved for NLP rather than lowercased or otherwise linguistically simplified.
 
-Posts were manually annotated to identify first-person survivor narratives. Each post was assigned a binary label indicating whether the text described the author's own experience of sexual victimization (1) or represented other content (0). An initial random sample was supplemented with additional observations to increase representation of the minority class. The resulting annotated dataset consisted of 580 posts, including 437 survivor narratives (75.3\%) and 143 non-survivor narratives (24.7\%).
+Review of document-length extremes then uncovered two posts whose bodies began with \texttt{{[}removed{]}} but contained residual poll interface text. These were excluded because the original user-authored narrative was unavailable, resulting in 2,970 records before language eligibility screening. Verification confirmed that the retained posts had unique IDs, nonduplicated normalized bodies, nonempty combined text, and no remaining initial unavailable-content placeholders. The Lingua language-identification library was applied to concatenated titles and bodies. Automated screening identified 12 potentially non-English posts. Manual review confirmed five French, three Portuguese, and two Spanish submissions as primarily non-English, while two posts flagged as Yoruba or Welsh were judged to be English and retained. Excluding the ten confirmed non-English posts yielded the final 2,960-post English-language candidate corpus. Thus, automated detection served as a review aid rather than the sole basis for exclusion.
 
-The annotated dataset was divided into training (70\%) and held-out test (30\%) subsets using stratified random sampling. The training dataset contained 406 posts, while the held-out test dataset contained 174 posts. A fixed random seed of 42 was used to ensure reproducibility.
 
-\subsection{Baseline Model Development}
+\begin{figure*}[t]
+\centering
 
-A baseline binary classifier was implemented using term frequency-inverse document frequency (TF-IDF) features and logistic regression. TF-IDF converts text into numerical representations by weighting terms according to their frequency within individual documents and their relative rarity across the corpus. Unigram features were extracted using \texttt{TfidfVectorizer}, and logistic regression was implemented using scikit-learn with a maximum of 1,000 iterations.
+\begin{tikzpicture}[
+    font=\small,
+    >=Latex,
+    retained/.style={
+        draw=black,
+        thick,
+        rectangle,
+        align=center,
+        text width=6.2cm,
+        minimum height=1.05cm,
+        inner sep=5pt
+    },
+    excluded/.style={
+        draw=black,
+        rectangle,
+        align=center,
+        text width=5.2cm,
+        minimum height=0.9cm,
+        inner sep=5pt
+    },
+    final/.style={
+        retained,
+        very thick
+    },
+    arrow/.style={
+        -{Latex[length=2.5mm]},
+        thick
+    }
+]
 
-Model performance was assessed using five-fold stratified cross-validation on the training dataset. During each iteration, the classifier was trained on four folds and evaluated on the remaining fold, preserving the relative distribution of survivor narratives and non-narrative posts. Performance was summarized using mean accuracy, precision, recall, F1-score, and ROC-AUC, with standard deviations calculated across folds. The held-out test dataset was reserved for final model evaluation.
+% Retained records
+\node[retained] (raw)
+{\textbf{Raw Reddit submissions}\\
+$n = 4,463$};
 
+\node[retained, below=2cm of raw] (text)
+{\textbf{Posts with nonempty body text}\\
+$n = 2,987$};
+
+\node[retained, below=2cm of text] (exact)
+{\textbf{After exact deduplication}\\
+$n = 2,976$};
+
+\node[retained, below=2cm of exact] (norm)
+{\textbf{After normalized deduplication}\\
+$n = 2,972$};
+
+\node[retained, below=2cm of norm] (artifact)
+{\textbf{After residual artifact removal}\\
+$n = 2,970$};
+
+\node[final, below=2cm of artifact] (final)
+{\textbf{Final English-language corpus}\\
+$\boldsymbol{n = 2,960}$};
+
+% Exclusions
+\node[excluded, right=2.0cm of $(raw)!0.5!(text)$] (ex1)
+{Excluded: Empty or removed body text\\
+$n = 1,476$};
+
+\node[excluded, right=2.0cm of $(text)!0.5!(exact)$] (ex2)
+{Excluded: Exact duplicates\\
+$n = 11$};
+
+\node[excluded, right=2.0cm of $(exact)!0.5!(norm)$] (ex3)
+{Excluded: Normalized duplicates\\
+$n = 4$};
+
+\node[excluded, right=2.0cm of $(norm)!0.5!(artifact)$] (ex4)
+{Excluded: Residual removed-content artifacts\\
+$n = 2$};
+
+\node[excluded, right=2.0cm of $(artifact)!0.5!(final)$] (ex5)
+{Excluded: Non-English posts\\
+$n = 10$};
+
+% Vertical arrows
+\draw[arrow] (raw.south) -- (text.north);
+\draw[arrow] (text.south) -- (exact.north);
+\draw[arrow] (exact.south) -- (norm.north);
+\draw[arrow] (norm.south) -- (artifact.north);
+\draw[arrow] (artifact.south) -- (final.north);
+
+% Horizontal exclusion arrows
+\draw[arrow]
+($(raw.south)!0.5!(text.north)$) -- (ex1.west);
+
+\draw[arrow]
+($(text.south)!0.5!(exact.north)$) -- (ex2.west);
+
+\draw[arrow]
+($(exact.south)!0.5!(norm.north)$) -- (ex3.west);
+
+\draw[arrow]
+($(norm.south)!0.5!(artifact.north)$) -- (ex4.west);
+
+\draw[arrow]
+($(artifact.south)!0.5!(final.north)$) -- (ex5.west);
+
+\end{tikzpicture}
+
+\caption{\textbf{Corpus identification, screening,
+and eligibility flowchart.}
+Sequential screening reduced 4,463 raw Reddit
+submissions to 2,960 unique English-language
+posts eligible for annotation and classification.}
+
+\label{fig:corpus_flow}
+
+\end{figure*}
+
+\subsection{Human Annotation and Modeling Dataset}
+
+Posts were manually classified as survivor narratives when the author provided a first-person account of their own experiences of sexual violence, including experiences for which the author expressed uncertainty regarding their recognition or labeling as sexual violence. Non-narratives included general discussions, news articles, advocacy materials, and accounts centered on experiences of others.
+
+A simple random sample of 500 posts from the frozen 2,960-post corpus was subsequently generated. Sampling was based on the finalized candidate corpus rather than the earlier pilot annotation file. To avoid duplicating completed work, prior annotated records were matched by Reddit ID. The notebook identified 210 reusable completed labels within the definitive sample and 290 posts remaining for manual coding. Of the 500 initially annotated posts, 422 (84.4\%) were classified as survivor narratives and 78 (15.6\%) as non-narratives, indicating substantial class imbalance. 
+
+A separate random draw of 200 additional posts from the 2,460 unsampled records (\texttt{random\_state=43}) was created for minority-class enrichment, with zero overlap with the original 500. The completed modeling dataset contained 580 labeled posts: 437 narratives (75.3\%) and 143 non-narratives (24.7\%). Relative to the 500-post distribution, the final labeled dataset includes 15 additional positives and 65 additional negatives. The 580 observations were partitioned using a stratified 70/30 train--test split with random seed 42. The training partition comprised 406 posts (306 positive, 100 negative); the held-out partition comprised 174 posts (131 positive, 43 negative). Stratification preserved almost identical class proportions across partitions. No held-out test observations were used for model tuning, threshold selection, or selection between algorithms.
+
+\subsection{Classification Models and Evaluation Strategy}
+
+For supervised modeling, the title and body text were concatenated with whitespace and paired with the binary \texttt{survivor\_narrative} label. All three model families were developed using the training partition and five-fold stratified cross-validation with shuffled folds to ensure that both outcome classes were represented in each fold, and that every training observation could contribute to validation. Standard metrics included accuracy, precision, sensitivity (recall for class 1), specificity (recall for class 0), balanced accuracy, F1-score, and ROC-AUC. Balanced accuracy was valuable because it gives equal weight to performance on the two classes; sensitivity mattered substantively because false negatives would remove potentially relevant narratives from future analyses. The initial conventional model was a scikit-learn pipeline combining unigram term frequency--inverse document frequency (TF-IDF) features with logistic regression (\texttt{max\_iter=1000}). To address class imbalance, a second logistic regression configuration incorporated class weights inversely proportional to class frequencies. Subsequent grid search evaluated 30 hyperparameter combinations varying the TF-IDF n-gram range, minimum document frequency, and regularization parameter, with balanced accuracy serving as the optimization criterion. The selected configuration retained unigram features, a minimum document frequency of two, balanced class weights, and a regularization parameter of $C=1$.
+
+The first transformer was BERT (\texttt{bert-base-uncased}) \cite{devlin-etal-2019-bert}. We first tokenized the training texts with a 512-token maximum, truncating longer inputs and applying dynamic padding. An initial training-set diagnostic found that 90 of 406 posts (22.2\%) exceeded 512 BERT tokens. The baseline BERT experiment used learning rate 2 $\times 10^{-5}$, batch size 2, three epochs, and weight decay 0.01. 
+
+The second transformer was RoBERTa (\texttt{roberta-base}), a robustly optimized BERT pretraining approach \cite{liuRoBERTaRobustlyOptimized2019a}. As with BERT, the training texts were tokenized to a maximum of 512 tokens with dynamic batch padding. The RoBERTa baseline used learning rate 2 $\times 10^{-5}$, batch size 2, three epochs, and weight decay 0.01. Additional five-fold tuning examined learning-rate/epoch combinations spanning 1 $\times 10^{-5}$, 2 $\times 10^{-5}$, and 3 $\times 10^{-5}$, with two or three epochs. The configuration carried into model selection and final training was learning rate 1 $\times 10^{-5}$, three epochs, batch size 2, weight decay 0.01, and maximum input length 512. Fine-tuning ran locally through the Hugging Face \texttt{Trainer} framework, using Apple Metal Performance Shaders (MPS) acceleration where available.
+
+Out-of-Fold (OOF) predicted probabilities were generated per training observation for each of the three tuned models, using five-fold stratified procedures. The notebook checked that the 406 predictions for each classifier were unique, complete, bounded between 0 and 1, and aligned to the same reference labels. It then evaluated thresholds from 0.05 to 0.95 in increments of 0.01, yielding 91 thresholds per model and 273 model--threshold combinations. 
+
+To facilitate model interpretability, an exploratory n-gram attribution analysis was conducted using the final RoBERTa model. Bigrams, trigrams, and four-grams were evaluated by masking phrases within correctly classified survivor narratives and measuring the resulting decrease in the narrative logit margin. Positive mean decreases indicate that the presence of a phrase supported the model's narrative classification.
 
 \section{Results}
 
-The baseline TF-IDF and logistic regression classifier demonstrated strong discriminative performance, achieving a mean ROC-AUC of 0.929 across five-fold stratified cross-validation. As shown in \hyperref[tab:baseline_cv]{Table~\ref*{tab:baseline_cv}}, the classifier also achieved a mean accuracy of 0.796, precision of 0.788, recall of 0.997, and F1-score of 0.880.
-
-\begin{table}[!ht]
+\begin{table*}[t]
 \centering
-\small
-\begin{tabular}{lc}
-\hline
-\textbf{Metric} & \textbf{Mean (SD)} \\
-\hline
-Accuracy  & 0.796 (0.009) \\
-Precision & 0.788 (0.009) \\
-Recall    & 0.997 (0.007) \\
-F1-score  & 0.880 (0.004) \\
-ROC-AUC   & 0.929 (0.031) \\
-\hline
-\end{tabular}
-\caption{Five-fold stratified cross-validation performance of the baseline TF-IDF and logistic regression classifier on the training dataset ($n=406$). Values represent mean performance and standard deviation across folds.}
-\label{tab:baseline_cv}
-\end{table}
+\caption{Cross-validation performance of candidate classifiers and independent test performance of the selected model}
+\label{tab:model_performance}
 
-Although the high ROC-AUC indicates promising discriminative ability, the near-perfect recall suggests that the classifier may favor predicting survivor narratives over non-narrative posts. This pattern is particularly relevant given the imbalance in the annotated dataset, in which survivor narratives constitute approximately three-quarters of observations. The comparatively lower precision suggests that some non-narrative posts may be incorrectly classified as survivor narratives. These preliminary findings establish a benchmark for subsequent model development. Further evaluation will investigate minority-class performance and determine whether model optimization and transformer-based approaches improve classification across both classes.
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.2}
 
-\section{Division of Labor}
-This is an individual project. The author is responsible for data collection and preprocessing, development of the annotation procedures, manual annotation, model implementation, performance evaluation, and preparation of the final report.
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccccc}
+\toprule
+\textbf{Model} &
+\textbf{Accuracy} &
+\textbf{Precision} &
+\textbf{Sensitivity} &
+\textbf{Specificity} &
+\textbf{Balanced Acc.} &
+\textbf{F1-score} &
+\textbf{ROC-AUC} &
+\textbf{Avg. Precision} \\
+\midrule
+
+\multicolumn{9}{l}{\textit{Model development: five-fold cross-validation ($n=406$)}} \\
+\midrule
+
+Baseline LR
+& .793 (.013)
+& .786 (.012)
+& .997 (.007)
+& .170 (.068)
+& .583 (.032)
+& .879 (.006)
+& .933 (.028)
+& --- \\
+
+Weighted LR
+& .882 (.045)
+& .936 (.025)
+& .905 (.049)
+& .810 (.073)
+& .857 (.048)
+& .920 (.031)
+& .934 (.027)
+& --- \\
+
+Tuned weighted LR
+& .887 (.040)
+& .946 (.027)
+& .902 (.042)
+& .840 (.080)
+& .871 (.048)
+& .923 (.027)
+& .937 (.023)
+& --- \\
+
+Baseline BERT
+& .909 (.038)
+& .928 (.033)
+& .954 (.036)
+& .770 (.110)
+& .862 (.057)
+& .940 (.025)
+& .953 (.013)
+& --- \\
+
+Tuned BERT
+& .916 (.051)
+& .941 (.020)
+& .948 (.052)
+& .820 (.057)
+& .884 (.052)
+& .944 (.035)
+& .953 (.017)
+& --- \\
+
+Baseline RoBERTa
+& .897 (.080)
+& .918 (.051)
+& .948 (.057)
+& .740 (.160)
+& .844 (.106)
+& .932 (.053)
+& .952 (.047)
+& --- \\
+
+Tuned RoBERTa
+& .914 (.034)
+& .942 (.029)
+& .944 (.032)
+& .820 (.091)
+& .882 (.049)
+& .943 (.022)
+& .963 (.016)
+& --- \\
+
+\midrule
+\multicolumn{9}{l}{\textit{Independent held-out evaluation ($n=174$)}} \\
+\midrule
+
+\textbf{Selected RoBERTa}
+& \textbf{.925}
+& \textbf{.947}
+& \textbf{.954}
+& \textbf{.837}
+& \textbf{.896}
+& \textbf{.951}
+& \textbf{.962}
+& \textbf{.986} \\
+
+\bottomrule
+\end{tabular}%
+}
+
+\vspace{2mm}
+\begin{minipage}{\textwidth}
+\footnotesize
+\textit{Note.} Cross-validation values are mean
+(standard deviation) across five stratified folds.
+Independent test values are single-sample estimates,
+not cross-validation means. The final RoBERTa model
+was selected using sensitivity-constrained
+out-of-fold threshold optimization
+(sensitivity $\geq 0.95$, followed by maximization
+of specificity). Its classification threshold
+was 0.32. Test confusion matrix:
+125 true positives, 36 true negatives,
+7 false positives, and 6 false negatives.
+LR = logistic regression; ROC-AUC = area under
+the receiver operating characteristic curve;
+--- = not reported.
+\end{minipage}
+
+\end{table*}
 
 
-\section{Remaining Timeline}
-The remaining project activities will focus on model optimization, transformer fine-tuning, comparative evaluation, and preparation of the final report. First, the TF-IDF and logistic regression baseline will be optimized through hyperparameter tuning and investigation of class weighting and decision thresholds. Additional evaluation metrics, including specificity and balanced accuracy, will be incorporated to assess performance on the minority class. 
+% Figure 2: Confusion Matrix
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{final_confusion_matrix.png}
+\caption{Held-out test confusion matrix for the selected
+RoBERTa classifier. Rows represent reference labels
+and columns represent predicted labels.}
+\label{fig:confusion_matrix}
+\end{figure*}
 
-Next, pretrained BERT and RoBERTa models will be fine-tuned using the annotated training dataset. Their performance will be compared with the optimized baseline using consistent evaluation procedures. 
+% Figure 3: ROC Curve
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{final_roc_curve.png}
+\caption{Receiver operating characteristic curve
+for the selected RoBERTa classifier on the
+independent held-out test set.}
+\label{fig:roc_curve}
+\end{figure*}
 
-Finally, model performance will be assessed on the held-out test dataset, followed by confusion matrix analysis and examination of false-positive and false-negative predictions. The final report will summarize comparative model performance, methodological limitations, and implications for identifying survivor narratives in online discussions for further research exploring gendered ideologies of help-seeking among survivors.
+% Figure 4: Precision-Recall Curve
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{final_precision_recall_curve.png}
+\caption{Precision--recall curve for the selected
+RoBERTa classifier on the independent held-out
+test set.}
+\label{fig:pr_curve}
+\end{figure*}
+
+% Figure 5: N-gram attribution
+\begin{sidewaysfigure*}
+    \centering
+    \includegraphics[width=0.95\textheight]{final_ngram_attribution.png}
+    \caption{Bigram, trigram, and four-gram attribution for RoBERTa's
+    classification of survivor narratives. Bars represent the mean
+    decrease in the narrative-class logit margin following the masking
+    of individual n-gram occurrences within correctly classified
+    survivor narratives in the held-out test set ($n = 125$).}
+    \label{fig:ngram_attribution}
+\end{sidewaysfigure*}
+
+\subsection{Cross-Validation Model Performance}
+
+Five-fold cross-validation revealed substantial differences
+in performance across the seven classifier configurations
+(\cref{tab:model_performance}). The unweighted logistic
+regression baseline achieved a mean accuracy of 0.793 and
+sensitivity of 0.997, but specificity was only 0.170.
+Although the model identified nearly all survivor narratives,
+it frequently misclassified non-narrative posts as positive,
+resulting in a balanced accuracy of 0.583.
+
+Introducing balanced class weights substantially improved
+specificity to 0.810, although sensitivity decreased to
+0.905. Further hyperparameter optimization increased
+specificity to 0.840 and balanced accuracy to 0.871,
+demonstrating improved discrimination between survivor
+narratives and non-narrative content.
+
+Transformer-based classifiers generally outperformed
+logistic regression. Tuned BERT achieved the highest
+cross-validation accuracy (0.916), balanced accuracy
+(0.884), and F1-score (0.944), whereas tuned RoBERTa
+achieved the highest ROC-AUC (0.963). These findings
+suggested that model selection could not be determined
+solely by a single cross-validation metric, motivating
+further evaluation of classification thresholds.
+
+\subsection{Sensitivity-Constrained Model Selection}
+
+Out-of-fold (OOF) threshold optimization demonstrated
+that maximizing balanced accuracy alone did not
+necessarily satisfy the study's sensitivity requirement.
+The balanced-accuracy-optimal thresholds were 0.53
+for weighted logistic regression, 0.95 for BERT,
+and 0.93 for RoBERTa, yielding balanced accuracies
+of 0.880, 0.901, and 0.907, respectively.
+However, RoBERTa sensitivity at its
+balanced-accuracy-optimal threshold was 0.925,
+below the minimum target of 0.95.
+
+Applying the sensitivity-constrained selection
+criterion produced thresholds of 0.46 for
+logistic regression, 0.15 for BERT, and 0.32
+for RoBERTa. All three classifiers achieved
+OOF sensitivity of 0.951, but RoBERTa
+demonstrated the highest specificity (0.830),
+compared with BERT (0.800) and logistic
+regression (0.710).
+
+RoBERTa also achieved the highest balanced
+accuracy (0.890), precision (0.945), and
+F1-score (0.948) under this criterion.
+Accordingly, RoBERTa was selected as the
+final classifier using a decision threshold
+of 0.32.
+
+At this threshold, RoBERTa correctly
+classified 374 of 406 OOF training
+observations (accuracy = 0.921).
+The corresponding confusion matrix
+contained 291 true positives, 83 true
+negatives, 17 false positives, and
+15 false negatives.
+
+
+\subsection{Independent Held-Out Test Performance}
+
+The selected RoBERTa classifier was
+retrained using all 406 training
+observations and evaluated on the
+independent test partition ($n=174$)
+using the predetermined classification
+threshold of 0.32.
+
+The classifier correctly classified
+161 of 174 posts, achieving an
+accuracy of 0.925
+(\cref{tab:model_performance}).
+Of the 131 manually labeled survivor
+narratives, 125 were correctly
+identified, yielding sensitivity
+of 0.954. Among 43 non-narrative
+posts, 36 were correctly excluded,
+corresponding to specificity of
+0.837.
+
+The model achieved precision of
+0.947, balanced accuracy of 0.896,
+and an F1-score of 0.951.
+Discriminative performance was
+also strong, with ROC-AUC of
+0.962 and average precision
+of 0.986
+(\cref{fig:roc_curve,fig:pr_curve}).
+
+The final confusion matrix contained
+125 true positives, 36 true negatives,
+7 false positives, and 6 false negatives
+(\cref{fig:confusion_matrix}).
+Thus, six survivor narratives were
+incorrectly excluded, while seven
+non-narrative posts were incorrectly
+retained.
+
+Approximate 95\% Wilson confidence
+intervals were 0.876--0.956 for
+accuracy, 0.904--0.979 for sensitivity,
+and 0.700--0.919 for specificity.
+Although observed sensitivity exceeded
+the study's 0.95 selection target,
+the confidence interval included
+lower values.
+
+The relatively small number of
+non-narratives in the test set
+($n=43$) contributed to uncertainty
+in the specificity estimate.
+Furthermore, survivor narratives
+represented 75.3\% of test
+observations, which should be
+considered when interpreting
+precision and average precision.
+
+Exploratory n-gram attribution revealed several linguistic patterns supporting RoBERTa's classification of survivor narratives (\cref{fig:ngram_attribution}). Among the most influential trigrams were expressions of explicit victimization disclosure (“I was raped”), emotional and psychological experiences (“made me feel” and “in my head”), and first-person experiential accounts. Additional features included phrases potentially reflecting non-consent (“I didn't want to”) and uncertainty surrounding victimization (“I don't know if” and “what happened to me”). These findings suggest that the classifier may be sensitive to multiple dimensions of personal narration beyond explicit sexual violence terminology. However, these patterns represent exploratory model attribution findings rather than formally established thematic categories.
+
+\section{Discussion and Conclusion}
+
+This project evaluated conventional and transformer-based natural language processing models for identifying first-person sexual violence survivor narratives in Reddit posts. The findings demonstrate that supervised text classification can effectively distinguish survivor narratives from other community discussions, although performance varied across model configurations. In particular, the unweighted logistic regression baseline achieved high sensitivity but poor specificity, illustrating the challenges associated with class imbalance. Introducing class weights substantially improved performance, while BERT and RoBERTa demonstrated stronger overall classification capabilities.
+
+Although tuned BERT achieved slightly higher cross-validation accuracy, balanced accuracy, and F1-score, RoBERTa demonstrated the strongest performance under the study's sensitivity-constrained selection criterion. Prioritizing sensitivity was particularly important for this application, as false negatives would result in the exclusion of potentially relevant survivor narratives from subsequent analyses. On the independent test set, the selected RoBERTa classifier achieved 92.5\% accuracy, 95.4\% sensitivity, and 83.7\% specificity, suggesting that it can serve as an effective preliminary screening tool for identifying relevant narratives within larger collections of online discussions.
+
+Several limitations should be considered. First, the relatively small labeled dataset may limit the stability and generalizability of model performance estimates. Second, the classifier was developed using posts from a single Reddit community, and its performance may differ across other online platforms or populations. Third, transformer input-length restrictions required truncation of longer posts, potentially excluding information relevant to classification. Although the exploratory n-gram attribution analysis provides insight into the model's classification behavior, phrase-level contributions are context-dependent and should not be interpreted as definitive indicators of survivor narratives. Finally, automated classification remains susceptible to false positives and false negatives, emphasizing the importance of human verification when constructing research datasets.
+
+Overall, this project demonstrates the feasibility of applying transformer-based NLP methods to the identification of sexual violence survivor narratives in online communities. The selected RoBERTa classifier provides a foundation for screening the remaining Reddit corpus and developing a narrative-focused dataset for subsequent research. Future applications may combine automated classification with human review to support more efficient and systematic analysis of survivors' experiences, disclosures, and help-seeking behaviors.
 
 
 \bibliography{references}
