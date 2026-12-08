@@ -57,6 +57,10 @@ pip install -r requirements.txt
 
 The notebooks are intended to be executed sequentially from 01 through 05. Local data paths must be configured before execution, and access to the underlying research datasets is required.
 
+## Model Availability
+
+The fine-tuned RoBERTa model checkpoint is not hosted in this repository due to file size limitations. The model configuration, tokenizer, training parameters, and classification threshold are provided. Trained model weights may be made available upon reasonable request, subject to applicable research ethics and data-sharing requirements.
+
 ## Project Deliverables
 
 - [Final Report](report/report.pdf)
