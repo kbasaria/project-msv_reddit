@@ -134,3 +134,6 @@ The classifier is intended for research corpus development rather than clinical 
 Predictions reflect linguistic patterns learned from the annotated dataset and do not establish the validity of an individual's experiences. Model generalizability beyond the study population and subreddit has not been established.
 
 The interactive demonstration is intended for use with synthetic or hypothetical examples.
+
+## AI Use Disclosure
+Generative AI (OpenAI's ChatGPT) was used to assist with code development, debugging, data visualization, model interpretability, development of the interactive classifier demonstration, and refinement of written materials. The author directed the research design, conducted manual annotation, executed the analyses, reviewed the generated code, and interpreted the findings. The author assumes responsibility for the accuracy, integrity, and conclusions of the project.
