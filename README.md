@@ -36,3 +36,12 @@ Selected model: RoBERTa
 ## Presentation
 
 [View the project presentation](https://kbasaria.github.io/project-msv_reddit/)
+
+## Data Availability
+
+Due to the sensitive nature of sexual violence disclosures,
+the underlying Reddit corpus, annotated datasets, and
+post-level prediction outputs are not publicly distributed.
+Data may be made available upon reasonable request,
+subject to applicable research ethics and data-sharing
+requirements.
